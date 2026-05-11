@@ -1,0 +1,8 @@
+{
+  "name": "Chat24/7",
+  "description": "A complete digital companion combining natural language understanding, real-time data access, and multimodal capabilities to support users across personal, academic, and professional domains.",
+  "requestFramePermissions": [
+    "microphone",
+    "geolocation"
+  ]
+}

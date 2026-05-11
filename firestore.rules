@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity Validations
+    function isValidUser(data) {
+      return data.keys().hasAll(['username', 'email', 'updatedAt']) 
+        && data.keys().size() <= 10
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.updatedAt == request.time;
+    }
+
+    function isValidChatSession(data, userId) {
+      return data.keys().hasAll(['title', 'timestamp', 'userId'])
+        && data.keys().size() == 3
+        && data.title is string && data.title.size() <= 200
+        && data.userId == userId
+        && data.timestamp == request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['sender', 'text', 'timestamp'])
+        && data.keys().size() == 3
+        && data.sender in ['user', 'ai']
+        && data.text is string && data.text.size() <= 50000
+        && data.timestamp == request.time;
+    }
+
+    // Rules
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'location', 'interests', 'bio', 'savedContext', 'updatedAt']);
+
+      match /sessions/{sessionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow create: if isOwner(userId) && isValidId(sessionId) && isValidChatSession(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(sessionId) && isValidChatSession(incoming(), userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'timestamp']);
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+
+        match /messages/{messageId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(messageId);
+          allow create: if isOwner(userId) && isValidId(messageId) && isValidChatMessage(incoming());
+        }
+      }
+    }
+  }
+}
